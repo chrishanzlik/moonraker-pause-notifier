@@ -1,0 +1,9 @@
+.pio/
+.pioenvs/
+.piolibdeps/
+.vscode/
+.clang_complete
+.gcc-flags.json
+
+# Lokale Konfiguration mit WLAN- und Moonraker-Daten
+include/config.h
