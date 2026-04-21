@@ -3,7 +3,8 @@
 #include <stdint.h>
 #include "types.h"
 
-constexpr uint16_t BEEP_DURATION_MS = 150;
+constexpr uint16_t BEEP_DURATION_MS  = 150;
+constexpr uint16_t VIBRO_DURATION_MS = 1000;
 constexpr uint16_t BEEP_CONFIRM_MS  = 80;
 
 // Blink-Codes für Fehler-Retries

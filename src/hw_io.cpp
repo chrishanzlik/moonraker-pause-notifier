@@ -22,6 +22,7 @@ void beepAlarm(uint16_t ms) {
     digitalWrite(PIN_VIBRO,  HIGH);
     delay(ms);
     digitalWrite(PIN_BUZZER, LOW);
+    delay(VIBRO_DURATION_MS - ms);
     digitalWrite(PIN_VIBRO,  LOW);
 }
 
