@@ -16,6 +16,7 @@ enum ButtonEvent : uint8_t {
     BTN_SHORT  = 1,
     BTN_DOUBLE = 2,
     BTN_LONG   = 3,
+    BTN_TRIPLE = 4,
 };
 
 struct BlinkPattern {

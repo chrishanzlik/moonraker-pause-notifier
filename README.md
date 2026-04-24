@@ -215,25 +215,6 @@ aber immer noch für tagelangen Dauerbetrieb.
    Hinweis: Während Deep Sleep ist die serielle Verbindung inaktiv – das ist
    normal.
 
-## Inbetriebnahme-Checkliste ⚠
-
-Diese Punkte unbedingt beachten – sonst Fehlfunktion oder Hardware-Schaden:
-
-- [ ] **MT3608 vor Anschluss ans D1 mini auf 5,0 V trimmen.** Poti drehen
-      während Multimeter am Ausgang hängt. Höhere Spannung → Wemos-Regler
-      überlastet oder ESP8266 beschädigt.
-- [ ] **TP4056-Version prüfen:** Das Board muss 4 Lötpads haben
-      (`B+ B- OUT+ OUT-`, mit DW01 + FS8205A). Version mit nur 2 Pads führt
-      zur Tiefentladung → Zellschaden.
-- [ ] **GPIO16 ↔ RST-Brücke setzen**, sonst kein Aufwachen aus Deep Sleep.
-- [ ] **Akku-Messung kalibrieren**: Nach erstem Flashen Serial-Monitor
-      öffnen, Akku-Spannung mit Multimeter messen, bei Abweichung
-      `BATTERY_FULL_V` in [src/main.cpp](src/main.cpp) anpassen.
-      Beispiel: Code meldet 4,20 V, Multimeter zeigt 3,95 V →
-      neuer Wert = `4.2 * 3.95 / 4.20 ≈ 3.95`.
-- [ ] **Last-Kreis am TP4056 nutzen** (`OUT+ / OUT-`, nicht `B+ / B-`),
-      damit der Schutz-IC im Lastpfad liegt.
-
 ## Bedienung im Alltag
 
 - **Critical-Shutdown nach Tiefentladung:** Der ESP weckt sich **nicht**
@@ -262,6 +243,94 @@ Der Wert unter `result.status.print_stats.state` wird ausgewertet:
 
 Die Moonraker-API des Creality K1C ist per Default ohne Auth-Token
 erreichbar, solange die Anfrage aus dem lokalen Netz kommt.
+
+## Klipper-Makros (Filament-Wechsel)
+
+Für die Filament-Wechsel-Funktion im Pause-State müssen folgende Makros in der
+`printer.cfg` des K1C hinterlegt werden. Die Makro-Namen müssen mit den Defines
+`FILAMENT_CHANGE_MACRO` und `SWAP_RESUME_MACRO` in `config.h` übereinstimmen.
+
+```jinja
+[gcode_macro UNLOAD_FILAMENT]
+variable_unload_distance: 100      # Distance to retract filament from the extruder
+variable_nozzle_preheat_temp: 250  # Default preheat temperature for unloading
+variable_turn_off_extruder: True   # Option to turn off the extruder after unloading (True/False)
+gcode:
+    {% set retract_speed = params.RETRACT_SPEED|default(600) %}
+    {% set target_temp = params.TARGET_TEMP|default(nozzle_preheat_temp) %}
+    {% set min_temp = params.MIN_TEMP|default(180) %}
+
+    SAVE_GCODE_STATE NAME=unload_state
+
+    {% if printer.extruder.temperature < target_temp %}
+        {% if target_temp >= min_temp %}
+            M104 S{target_temp}
+            M109 S{target_temp}
+        {% else %}
+            M104 S{min_temp}
+            M109 S{min_temp}
+        {% endif %}
+    {% endif %}
+
+    G91
+    G92 E0
+    G1 E-{unload_distance} F{retract_speed}
+
+    {% if turn_off_extruder %}
+        M104 S0
+    {% endif %}
+
+    G90
+    RESTORE_GCODE_STATE NAME=unload_state
+    M117 Filament unload complete
+
+[gcode_macro LOAD_FILAMENT]
+variable_load_distance: 40         # Distance to load filament into the extruder
+variable_purge_distance: 50        # Distance to purge filament after loading
+variable_nozzle_preheat_temp: 250  # Default preheat temperature for the nozzle
+variable_turn_off_extruder: True   # Option to turn off the extruder after loading (True/False)
+gcode:
+    {% set load_speed = params.LOAD_SPEED|default(600) %}
+    {% set purge_speed = params.PURGE_SPEED|default(300) %}
+    {% set target_temp = params.TARGET_TEMP|default(nozzle_preheat_temp) %}
+    {% set min_temp = params.MIN_TEMP|default(180) %}
+
+    SAVE_GCODE_STATE NAME=load_state
+
+    {% if target_temp >= min_temp %}
+        M104 S{target_temp}
+        M109 S{target_temp}
+    {% else %}
+        M104 S{min_temp}
+        M109 S{min_temp}
+    {% endif %}
+
+    G91
+    G92 E0
+    G1 E{load_distance} F{load_speed}
+    G1 E{purge_distance} F{purge_speed}
+
+    {% if turn_off_extruder %}
+        M104 S0
+    {% endif %}
+
+    G90
+    RESTORE_GCODE_STATE NAME=load_state
+    M117 Filament load complete
+```
+
+### Button-Belegung im Pause-State
+
+| Aktion              | Funktion                                                  |
+|---------------------|-----------------------------------------------------------|
+| Kurz (1×)           | Force-Poll + kurzer Bestätigungs-Piep                     |
+| Doppelt (2×)        | Akku-Level anzeigen (LED-Blinks 1–4)                      |
+| Lang (≥ 5 s halten) | **1. Druck:** `UNLOAD_FILAMENT` → LED blinkt während Ausführung, 4× Piep bei Erfolg |
+| Lang (≥ 5 s halten) | **2. Druck** (nach erfolgreichem Auswurf): `LOAD_FILAMENT` + `RESUME` → LED blinkt, kurzer Bestätigungs-Piep |
+
+Der 2. Long-Press ist durch eine interne Flag abgesichert — `LOAD_FILAMENT`/`RESUME`
+kann nur ausgelöst werden, nachdem zuvor `UNLOAD_FILAMENT` erfolgreich
+durchgelaufen ist.
 
 ## Projektstruktur
 

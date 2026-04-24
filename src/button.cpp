@@ -15,8 +15,7 @@ static ButtonEvent classifyPress() {
     const uint32_t pressStart = millis();
     while (buttonPressed()) {
         if (millis() - pressStart >= BTN_LONG_MS) {
-            beepAlarm();  // Long-Press bestätigen
-            while (buttonPressed()) { delay(10); }
+            beepConfirm();
             return BTN_LONG;
         }
         delay(10);
@@ -27,6 +26,17 @@ static ButtonEvent classifyPress() {
             delay(BTN_DEBOUNCE_MS);
             if (buttonPressed()) {
                 while (buttonPressed()) { delay(10); }
+                const uint32_t release2 = millis();
+                while (millis() - release2 < BTN_DOUBLE_WIN_MS) {
+                    if (buttonPressed()) {
+                        delay(BTN_DEBOUNCE_MS);
+                        if (buttonPressed()) {
+                            while (buttonPressed()) { delay(10); }
+                            return BTN_TRIPLE;
+                        }
+                    }
+                    delay(10);
+                }
                 return BTN_DOUBLE;
             }
         }
@@ -42,7 +52,7 @@ ButtonEvent pollButton() {
     return classifyPress();
 }
 
-bool delayWithButton(uint32_t ms) {
+ButtonEvent delayWithButton(uint32_t ms) {
     const uint32_t start = millis();
     while (millis() - start < ms) {
         const ButtonEvent e = pollButton();
@@ -50,20 +60,22 @@ bool delayWithButton(uint32_t ms) {
             case BTN_SHORT:
                 Serial.println(F("Short press -> force poll"));
                 beepConfirm();
-                return true;
-            case BTN_DOUBLE:
+                return BTN_SHORT;
+            case BTN_DOUBLE: {
                 Serial.println(F("Double press -> battery level"));
+                const bool ledWasOn = digitalRead(PIN_LED);
                 showBatteryLevel();
+                setLed(ledWasOn);
                 break;
+            }
+            case BTN_TRIPLE:
+                return BTN_TRIPLE;
             case BTN_LONG:
-                Serial.println(F("Long press -> restart"));
-                Serial.flush();
-                ESP.restart();
-                break;
+                return BTN_LONG;
             default:
                 break;
         }
         delay(10);
     }
-    return false;
+    return BTN_NONE;
 }

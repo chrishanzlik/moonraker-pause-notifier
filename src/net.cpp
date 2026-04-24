@@ -27,8 +27,7 @@ bool connectWifi() {
             return false;
         }
         const ButtonEvent e = pollButton();
-        if      (e == BTN_LONG)   ESP.restart();
-        else if (e == BTN_DOUBLE) showBatteryLevel();
+        if (e == BTN_DOUBLE) showBatteryLevel();
         // BTN_SHORT: wir versuchen eh gleich erneut – ignoriert.
         delay(200);
         Serial.print('.');
@@ -84,4 +83,47 @@ bool queryMoonraker(PrinterState& outState) {
     else if (strcmp(state, "error")    == 0) outState = STATE_ERROR;
     else                                     outState = STATE_IDLE;  // standby, cancelled
     return true;
+}
+
+bool sendGcode(const char* script, uint32_t timeoutMs) {
+    WiFiClient client;
+    if (!client.connect(MOONRAKER_HOST, MOONRAKER_PORT)) {
+        Serial.println(F("sendGcode: connect failed"));
+        return false;
+    }
+
+    JsonDocument doc;
+    doc["script"] = script;
+    String body;
+    serializeJson(doc, body);
+
+    client.print(F("POST /printer/gcode/script HTTP/1.1\r\n"));
+    client.print(String(F("Host: ")) + MOONRAKER_HOST + ':' + MOONRAKER_PORT + F("\r\n"));
+    client.print(F("Content-Type: application/json\r\n"));
+    client.print(F("Content-Length: "));
+    client.print(body.length());
+    client.print(F("\r\nConnection: close\r\n\r\n"));
+    client.print(body);
+    client.flush();
+
+    const uint32_t deadline = millis() + timeoutMs;
+    while (!client.available()) {
+        if (!client.connected()) {
+            Serial.println(F("sendGcode: connection lost"));
+            client.stop();
+            return false;
+        }
+        if (millis() > deadline) {
+            Serial.println(F("sendGcode: timeout"));
+            client.stop();
+            return false;
+        }
+        delay(10);
+    }
+
+    String statusLine = client.readStringUntil('\n');
+    client.stop();
+
+    Serial.printf("sendGcode '%s' -> %s\n", script, statusLine.c_str());
+    return statusLine.indexOf(F(" 200 ")) > 0;
 }

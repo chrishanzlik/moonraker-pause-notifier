@@ -36,13 +36,15 @@ void showBatteryLevel() {
     else if (vbat >= BATTERY_LVL2_V) blinks = 2;
     else                              blinks = 1;
 
-    delay(200);
+    setLed(false);
+    delay(1000);
     for (uint8_t i = 0; i < blinks; ++i) {
         setLed(true);
         delay(250);
         setLed(false);
         delay(250);
     }
+    delay(1000);
 }
 
 void signalLowBattery() {

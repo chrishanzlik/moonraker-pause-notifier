@@ -1,7 +1,9 @@
 #include <Arduino.h>
 #include <ESP8266WiFi.h>
+#include <Ticker.h>
 
 #include "battery.h"
+#include "config.h"
 #include "button.h"
 #include "hw_io.h"
 #include "net.h"
@@ -10,6 +12,17 @@
 #include "types.h"
 
 constexpr uint32_t ERROR_BLINK_MS = 5000;  // Blinkdauer bevor Retry
+
+static Ticker gcodeBlinkTicker;
+static void gcodeBlinkToggle() { digitalWrite(PIN_LED, !digitalRead(PIN_LED)); }
+
+static bool sendGcodeWithBlink(const char* script, uint32_t timeoutMs = 120000) {
+    gcodeBlinkTicker.attach_ms(100, gcodeBlinkToggle);
+    const bool ok = sendGcode(script, timeoutMs);
+    gcodeBlinkTicker.detach();
+    setLed(true);
+    return ok;
+}
 
 static void goDeepSleep() {
     setLed(false);
@@ -38,6 +51,10 @@ void setup() {
     } else {
         Serial.println(F("RTC: cold start"));
     }
+
+    if (ESP.getResetInfoPtr()->reason == REASON_DEFAULT_RST) {
+        showBatteryLevel();
+    }
 }
 
 void loop() {
@@ -46,7 +63,6 @@ void loop() {
     switch (be) {
         case BTN_SHORT:  beepConfirm();      break;  // wir pollen eh gleich
         case BTN_DOUBLE: showBatteryLevel(); break;
-        case BTN_LONG:   ESP.restart();      break;
         default: break;
     }
 
@@ -104,16 +120,42 @@ void loop() {
     }
 
     // PAUSED oder COMPLETE: LED an, Übergangs-Piep, Light Sleep
+    static bool filamentEjected = false;
     if (current == STATE_PAUSED || current == STATE_COMPLETE) {
         if (last != current) {
             Serial.printf("-> %s entered: beep\n",
                           current == STATE_PAUSED ? "PAUSE" : "COMPLETE");
             beepAlarm();
+            filamentEjected = false;
         }
         setLed(true);
         // Light Sleep: GPIO bleibt getrieben, LED leuchtet durchgehend.
         WiFi.setSleepMode(WIFI_LIGHT_SLEEP, 3);
-        delayWithButton(POLL_INTERVAL_S * 1000UL);
+        const ButtonEvent waitResult = delayWithButton(POLL_INTERVAL_S * 1000UL);
+        if (current == STATE_PAUSED && waitResult == BTN_LONG) {
+            if (!filamentEjected) {
+                Serial.println(F("Long press -> filament unload"));
+                if (sendGcodeWithBlink(FILAMENT_CHANGE_MACRO)) {
+                    filamentEjected = true;
+                    for (uint8_t i = 0; i < 4; ++i) {
+                        digitalWrite(PIN_BUZZER, HIGH);
+                        delay(80);
+                        digitalWrite(PIN_BUZZER, LOW);
+                        delay(80);
+                    }
+                } else {
+                    beepAlarm(300);
+                }
+            } else {
+                Serial.println(F("Long press -> resume after filament change"));
+                if (sendGcodeWithBlink(SWAP_RESUME_MACRO)) {
+                    filamentEjected = false;
+                    beepConfirm();
+                } else {
+                    beepAlarm(300);
+                }
+            }
+        }
         return;
     }
 

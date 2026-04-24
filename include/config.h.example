@@ -7,3 +7,8 @@
 // Moonraker-Endpoint (Creality K1C)
 #define MOONRAKER_HOST "192.168.1.100"
 #define MOONRAKER_PORT 7125
+
+// G-Code-Makros für Pause-State Button-Aktionen.
+// Erfordert M600 + SWAP_RESUME Makros in der printer.cfg des Druckers.
+#define FILAMENT_CHANGE_MACRO "UNLOAD_FILAMENT"
+#define SWAP_RESUME_MACRO     "LOAD_FILAMENT" // or "LOAD_FILAMENT\nRESUME"

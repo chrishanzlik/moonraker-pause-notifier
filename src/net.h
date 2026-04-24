@@ -13,3 +13,7 @@ bool connectWifi();
 // Returns false bei HTTP-/Netzwerk-Fehler; bei fehlendem State-Feld wird
 // outState = STATE_UNKNOWN gesetzt und true zurückgegeben.
 bool queryMoonraker(PrinterState& outState);
+
+// Sendet G-Code-Script an Moonraker. Returns true bei HTTP 200.
+// timeoutMs grosszügig wählen — Endpoint blockiert bis Macro fertig ist.
+bool sendGcode(const char* script, uint32_t timeoutMs = 300000);
